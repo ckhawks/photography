@@ -1,4 +1,4 @@
-import { PutObjectCommand, PutObjectCommandInput } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, PutObjectCommand, PutObjectCommandInput } from "@aws-sdk/client-s3";
 import getS3Client from "./GetS3Client";
 
 /**
@@ -59,5 +59,22 @@ export async function PutBufferIntoS3(
   } catch (error) {
     console.error("Error uploading buffer: ", error);
     return false;
+  }
+}
+
+/**
+ * Remove objects that were written for a photo whose row never made it into the
+ * database, so a failed upload does not leave an orphan in the bucket. Best
+ * effort: a failure here is logged, never thrown over the original error.
+ */
+export async function DeleteFromS3(keys: (string | null | undefined)[]) {
+  const s3Client = getS3Client();
+  for (const key of keys) {
+    if (!key) continue;
+    try {
+      await s3Client.send(new DeleteObjectCommand({ Bucket: process.env.AWS_S3_BUCKET, Key: key }));
+    } catch (error) {
+      console.error(`Could not remove orphan ${key}:`, error);
+    }
   }
 }

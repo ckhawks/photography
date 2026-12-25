@@ -1,4 +1,4 @@
-import sharp from "sharp";
+import sharp from "./sharp";
 
 // One size serves both layouts: grid tiles are 350px CSS and the column view
 // is 1190px, so 1600px covers the wide layout on 1x and the grid well beyond

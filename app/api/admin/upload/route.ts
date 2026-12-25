@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { PutBufferIntoS3, PutFileIntoS3 } from "../../../../util/s3/PutFileIntoS3";
+import { DeleteFromS3, PutBufferIntoS3 } from "../../../../util/s3/PutFileIntoS3";
 import { makeThumbnail, readDimensions, thumbnailKeyFor } from "../../../../util/images/makeThumbnail";
 import { readExif } from "../../../../util/images/readExif";
 import { ratingById, tierForRating } from "../../../../constants/ratings";
@@ -86,9 +86,15 @@ export async function POST(req: Request) {
       const sanitizedFilename = sanitizeFilename(file.name);
       const fileKey = `uploads/${sanitizedFilename}`;
 
+      // The bytes are read once and shared by the upload, the thumbnail and the
+      // EXIF read; each used to take its own copy of a several-MB photo.
+      const original = Buffer.from(await file.arrayBuffer());
+
       // Upload the file to S3
       try {
-        await PutFileIntoS3(file, fileKey);
+        if (!(await PutBufferIntoS3(original, fileKey, file.type || "image/jpeg"))) {
+          throw new Error("put failed");
+        }
       } catch (s3Error) {
         console.error("S3 Upload Failed:", s3Error);
         return NextResponse.json(
@@ -105,7 +111,6 @@ export async function POST(req: Request) {
       let height: number | null = null;
       let exif = { camera: null, lens: null, takenAt: null, settings: null, mediumHint: null };
       try {
-        const original = Buffer.from(await file.arrayBuffer());
         ({ width, height } = await readDimensions(original));
         exif = await readExif(original);
         const thumbnail = await makeThumbnail(original);
@@ -142,7 +147,15 @@ export async function POST(req: Request) {
         exif.takenAt,
         exif.settings ? JSON.stringify(exif.settings) : null,
       ];
-      const result = await db(query, params);
+      let result;
+      try {
+        result = await db(query, params);
+      } catch (dbError) {
+        // the files are already in the bucket; without a row nothing points at
+        // them, so take them back out rather than leave orphans
+        await DeleteFromS3([fileKey, thumbKey]);
+        throw dbError;
+      }
 
       uploadedPhotos.push({
         // db() returns rows; result.id was always undefined here

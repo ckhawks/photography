@@ -1,4 +1,4 @@
-import sharp from "sharp";
+import sharp from "./sharp";
 import exifReader from "exif-reader";
 
 export type PhotoExif = {
@@ -33,6 +33,18 @@ function isScanner(text: string) {
   return SCANNER_MAKES.some((scanner) => lower.includes(scanner));
 }
 
+/**
+ * EXIF strings are fixed-width fields, and some cameras pad them with NULs
+ * rather than ending them: a Fujifilm X-T3 writes its lens as
+ * "XC50-230mmF4.5-6.7 OIS II" followed by 38 of them. Postgres refuses a NUL in
+ * text outright ("invalid byte sequence for encoding UTF8: 0x00"), which failed
+ * every Fuji upload AFTER its file was already in the bucket.
+ */
+function clean(value: unknown) {
+  if (typeof value !== "string") return null;
+  return value.replace(/\u0000/g, "").trim() || null;
+}
+
 /** 1/250 reads better than 0.004 */
 function formatShutter(seconds?: number) {
   if (!seconds) return undefined;
@@ -56,8 +68,8 @@ export async function readExif(original: Buffer): Promise<PhotoExif> {
     return EMPTY;
   }
 
-  const make = parsed?.Image?.Make?.trim() ?? "";
-  const model = parsed?.Image?.Model?.trim() ?? "";
+  const make = clean(parsed?.Image?.Make) ?? "";
+  const model = clean(parsed?.Image?.Model) ?? "";
   const device = [make, model].filter(Boolean).join(" ").trim();
   const scanner = device ? isScanner(device) : false;
 
@@ -72,7 +84,7 @@ export async function readExif(original: Buffer): Promise<PhotoExif> {
   return {
     // a scanner is not the camera, so leave it to be typed in by hand
     camera: scanner || !device ? null : device,
-    lens: parsed?.Photo?.LensModel?.trim() || null,
+    lens: clean(parsed?.Photo?.LensModel),
     takenAt: parsed?.Photo?.DateTimeOriginal ?? null,
     settings: hasSettings ? settings : null,
     mediumHint: scanner ? "film" : device ? "digital" : null,
