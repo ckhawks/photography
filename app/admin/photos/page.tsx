@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import "inter-ui/inter.css";
-import { ArrowLeft, ArrowRight, Heart, Layout, Search, Trash2, Upload, X } from "react-feather";
+import { Grid, ArrowLeft, ArrowRight, Heart, Layout, Search, Trash2, Upload, X } from "react-feather";
 import styles from "../../page.module.scss";
 import adminStyles from "./photos.module.scss";
 import NavigationSidebar from "../../../components/NavigationSidebar";
@@ -235,6 +235,10 @@ const PhotoManagement = () => {
               <Link href="/admin/wall" className={adminStyles.secondaryButton}>
                 <Layout size={15} />
                 Wall order
+              </Link>
+              <Link href="/admin/prints" className={adminStyles.secondaryButton}>
+                <Grid size={15} />
+                Print board
               </Link>
               <Link href="/admin/upload" className={adminStyles.uploadButton}>
                 <Upload size={15} />

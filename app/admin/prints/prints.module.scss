@@ -1,0 +1,840 @@
+$ink: #1c1a17;
+$ink-soft: var(--soft);
+$paper: rgba(252, 250, 246, 0.94);
+// the one color on the board, so what is selected is never in doubt
+$focus: #e4572e;
+$hairline: rgba(var(--shade), 0.14);
+
+// Invisible on bare wall, and keeps a floating label readable over a photo
+@mixin wall-chip {
+  padding: 3px 8px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--wall) 90%, transparent);
+}
+
+// The layout reserves a scrollbar gutter, which would leave a white strip down
+// the side of a page that never scrolls.
+:global(html):has(.board) {
+  scrollbar-gutter: auto !important;
+}
+
+// Each wall brings its own dots, a shade darker than itself, and its own shadow
+.board[data-wall="beige"],
+.swatch[data-wall="beige"] {
+  --wall: #ece5d8;
+  --shade: 58, 42, 16;
+  --soft: #6b6458;
+}
+
+.board[data-wall="gray"],
+.swatch[data-wall="gray"] {
+  --wall: #d6d6d4;
+  --dot: #bcbcb9;
+  --shade: 30, 30, 32;
+  --soft: #575756;
+}
+
+.board[data-wall="white"],
+.swatch[data-wall="white"] {
+  --wall: #fcfcfb;
+  --dot: #dededb;
+  --shade: 40, 40, 44;
+  --soft: #666664;
+}
+
+.board {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  // not hidden: tabbing to an off-screen print would still scroll that
+  overflow: clip;
+  background-color: var(--wall);
+  background-image: radial-gradient(circle, var(--dot) 1px, transparent 1.5px);
+  color: $ink;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+
+  button,
+  a,
+  .frame {
+    &:focus-visible {
+      outline: 2px solid $ink;
+      outline-offset: 2px;
+    }
+  }
+
+  button {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+}
+
+.pan,
+.move,
+.move .frame {
+  cursor: grabbing;
+}
+
+.world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+// Its own layer while it slides, so panning moves pixels instead of repainting.
+// Not the rest of the time: a layer keeps the sharpness it started with.
+.pan .world {
+  will-change: transform;
+}
+
+.divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -1px;
+  border-left: 2px dotted rgba(var(--shade), 0.36);
+  pointer-events: none;
+}
+
+.zoneLeft,
+.zoneRight {
+  position: absolute;
+  top: 64px;
+  font-size: 12px;
+  font-weight: 500;
+  color: $ink-soft;
+  white-space: nowrap;
+}
+
+.zoneLeft {
+  right: 14px;
+}
+
+.zoneRight {
+  left: 14px;
+}
+
+.board[data-wall="beige"] {
+  background-image: none;
+}
+
+.texture {
+  position: absolute;
+  inset: 0;
+  background-image: url("/walls/orange-peel.webp");
+  pointer-events: none;
+}
+
+// --- tiers ---
+
+.band {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+  border-top: 1px solid rgba(var(--shade), 0.2);
+  pointer-events: none;
+}
+
+.bandTarget {
+  background: rgba(var(--shade), 0.06);
+}
+
+.marker {
+  position: absolute;
+  z-index: 3;
+  width: calc(4px * var(--unzoom));
+  margin-left: calc(-2px * var(--unzoom));
+  border-radius: calc(2px * var(--unzoom));
+  background: $ink;
+}
+
+.tierLabel {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 16px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--wall) 90%, transparent);
+  font-size: 13px;
+  cursor: default;
+
+  &:hover,
+  &:focus-within {
+    background: $paper;
+    box-shadow: 0 0 0 1px $hairline;
+  }
+}
+
+.tierName {
+  position: relative;
+  font-weight: 600;
+
+  span {
+    visibility: hidden;
+    white-space: pre;
+  }
+
+  input {
+    position: absolute;
+    inset: -4px -2px;
+    width: calc(100% + 4px);
+    box-sizing: border-box;
+    padding: 0 2px;
+    border: 0;
+    background: none;
+    color: $ink;
+    font: inherit;
+    cursor: text;
+
+    &:focus {
+      outline: none;
+      box-shadow: 0 1.5px 0 $ink;
+    }
+  }
+}
+
+.tierCount {
+  color: $ink-soft;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tierActions {
+  display: flex;
+  margin-right: -5px;
+
+  button {
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border-radius: 10px;
+
+    &:hover {
+      background: rgba(var(--shade), 0.1);
+    }
+  }
+}
+
+// out of the way until wanted, except on touch, where nothing hovers
+@media (hover: hover) {
+  .tierLabel:not(:hover):not(:focus-within) .tierActions {
+    display: none;
+  }
+}
+
+// --- prints ---
+
+.print {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transition:
+    transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 200ms ease-out;
+
+  &:hover,
+  &.selected {
+    z-index: 1;
+  }
+
+  &.dragging {
+    z-index: 2;
+    opacity: 0.88;
+    transition: none;
+  }
+}
+
+// Faded, not hidden: where the printed ones rank among the rest is the point.
+// Pointing at a faded one brings it back.
+.board[data-show-printed] .print:not([data-printed]):not(:hover):not(.selected) {
+  opacity: 0.25;
+}
+
+.frame {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  background: #151413;
+  // black-stained wood, sliced so the grain runs along each side and the corners
+  // stay mitred at any print size
+  border: solid #151413;
+  border-image: url("/walls/black-wood-frame.webp") 64 round;
+  box-shadow:
+    0 2px 3px rgba(var(--shade), 0.28),
+    0 12px 22px rgba(var(--shade), 0.2);
+  cursor: grab;
+  transition:
+    box-shadow 160ms ease-out,
+    transform 160ms ease-out;
+
+  .mat,
+  .noMat {
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  // the frame stands proud of the print, so its top edge shades it
+  .noMat {
+    position: relative;
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.38);
+    }
+  }
+
+  // the frame's lip shades the mat's edge, and the cut window shows as a line
+  .mat {
+    background: #fdfcf9;
+    box-shadow: inset 0 2px 5px rgba(var(--shade), 0.3);
+
+    .picture {
+      box-shadow: 0 0 0 1px rgba(var(--shade), 0.16);
+    }
+  }
+
+}
+
+.picture {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #2b2926;
+  pointer-events: none;
+
+  canvas,
+  img {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    // only differs from filling it when the photo is cropped to its frame
+    object-fit: cover;
+  }
+}
+
+// picked up off the wall, a little crooked in the hand
+.dragging .frame {
+  box-shadow:
+    0 4px 8px rgba(var(--shade), 0.24),
+    0 34px 54px rgba(var(--shade), 0.3);
+  transform: rotate(-1.5deg);
+}
+
+.selected .frame {
+  outline: none !important;
+}
+
+.selected:not(.dragging) .frame {
+  box-shadow:
+    0 3px 5px rgba(var(--shade), 0.26),
+    0 20px 34px rgba(var(--shade), 0.28);
+}
+
+// Selected prints get a camera's focus brackets, which snap in from outside.
+// Each one is also the handle that resizes from its corner.
+.handle {
+  --stroke: 3px;
+  --out: calc(-9px * var(--unzoom));
+  position: absolute;
+  width: 17px;
+  height: 17px;
+  box-sizing: border-box;
+  border: 0 solid $focus;
+  // scaled rather than sized, because browsers round borders to whole pixels
+  // before the zoom is applied
+  transform: scale(min(var(--unzoom), var(--bracket-max)));
+  animation: focus-in 320ms cubic-bezier(0.3, 1.7, 0.5, 1) both;
+
+  // a bigger target than the bracket looks
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -8px;
+  }
+
+  &:hover {
+    border-color: $ink;
+  }
+}
+
+.dragging .handle {
+  display: none;
+}
+
+@keyframes focus-in {
+  from {
+    opacity: 0;
+    translate: calc(var(--from-x) * 14px * var(--unzoom)) calc(var(--from-y) * 14px * var(--unzoom));
+  }
+}
+
+.nw {
+  transform-origin: 0 0;
+  --from-x: -1;
+  --from-y: -1;
+  top: var(--out);
+  left: var(--out);
+  border-width: var(--stroke) 0 0 var(--stroke);
+  border-top-left-radius: 38%;
+  cursor: nwse-resize;
+}
+
+.ne {
+  transform-origin: 100% 0;
+  --from-x: 1;
+  --from-y: -1;
+  top: var(--out);
+  right: var(--out);
+  border-width: var(--stroke) var(--stroke) 0 0;
+  border-top-right-radius: 38%;
+  cursor: nesw-resize;
+}
+
+.sw {
+  transform-origin: 0 100%;
+  --from-x: -1;
+  --from-y: 1;
+  bottom: var(--out);
+  left: var(--out);
+  border-width: 0 0 var(--stroke) var(--stroke);
+  border-bottom-left-radius: 38%;
+  cursor: nesw-resize;
+}
+
+.se {
+  transform-origin: 100% 100%;
+  --from-x: 1;
+  --from-y: 1;
+  bottom: var(--out);
+  right: var(--out);
+  border-width: 0 var(--stroke) var(--stroke) 0;
+  border-bottom-right-radius: 38%;
+  cursor: nwse-resize;
+}
+
+// Zero-size, so the pill centres on the frame and can be wider than it
+.pillAnchor {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 0;
+  height: 0;
+  display: flex;
+  justify-content: center;
+  transform: scale(var(--unzoom));
+  pointer-events: none;
+}
+
+.pill {
+  flex: none;
+  height: 20px;
+  margin-top: 9px;
+  padding: 0 9px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border-radius: 10px;
+  background: $paper;
+  box-shadow: 0 0 0 1px $hairline;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.printedMark {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 14px;
+  margin-left: -6px;
+  padding: 0 6px 0 4px;
+  border-radius: 7px;
+  background: $ink;
+  color: #fff;
+  font-size: 9.5px;
+  font-weight: 600;
+}
+
+.pillRank {
+  color: $ink-soft;
+}
+
+.selected .pill {
+  margin-top: 15px;
+}
+
+.pillSize {
+  font-weight: 600;
+}
+
+.pillDetails {
+  color: $ink-soft;
+}
+
+// Zoomed out, a full pill is wider than its print. Pointing at one opens it up.
+.board[data-pills="compact"] .print:not(:hover):not(.selected) {
+  .pill {
+    height: 17px;
+    margin-top: 6px;
+    padding: 0 6px;
+    gap: 4px;
+    font-size: 9.5px;
+  }
+
+  .pillRank,
+  .pillDetails,
+  .printedMark span {
+    display: none;
+  }
+
+  .printedMark {
+    margin-left: -4px;
+    padding: 0 2px;
+  }
+}
+
+.board[data-pills="none"] .print:not(:hover):not(.selected) .pill {
+  display: none;
+}
+
+// --- controls ---
+
+.header,
+.tools {
+  position: absolute;
+  z-index: 2;
+  top: 14px;
+  display: flex;
+  align-items: center;
+  cursor: default;
+}
+
+.header {
+  left: 16px;
+  height: 34px;
+  gap: 9px;
+  padding: 0 14px 0 4px;
+  border-radius: 17px;
+  background: $paper;
+  box-shadow: 0 0 0 1px $hairline;
+}
+
+.back {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 13px;
+
+  &:hover {
+    background: rgba(var(--shade), 0.08);
+  }
+}
+
+.title {
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  color: $ink;
+  white-space: nowrap;
+}
+
+.counts,
+.status,
+.legend,
+.ppi {
+  font-size: 12px;
+  color: $ink-soft;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tools {
+  right: 16px;
+  gap: 6px;
+}
+
+.status:not(:empty) {
+  @include wall-chip;
+}
+
+.board .matAll,
+.board .showPrinted {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 17px;
+  background: $paper;
+  box-shadow: 0 0 0 1px $hairline;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+
+  &:hover {
+    background: #fff;
+  }
+
+  &[aria-pressed="true"] {
+    background: $ink;
+    color: #fff;
+    box-shadow: none;
+  }
+}
+
+.zoom {
+  display: flex;
+  padding: 3px;
+  border-radius: 17px;
+  background: $paper;
+  box-shadow: 0 0 0 1px $hairline;
+
+  button {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 28px;
+    padding: 0;
+    border-radius: 14px;
+
+    &:hover {
+      background: rgba(var(--shade), 0.08);
+    }
+  }
+}
+
+.footer {
+  position: absolute;
+  z-index: 1;
+  right: 16px;
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: default;
+}
+
+.legend {
+  @include wall-chip;
+}
+
+.walls {
+  display: flex;
+  padding: 3px;
+  border-radius: 17px;
+  background: $paper;
+  box-shadow: 0 0 0 1px $hairline;
+
+  button {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: 14px;
+
+    &::before {
+      content: "";
+      width: 16px;
+      height: 16px;
+      border-radius: 8px;
+      background: var(--wall);
+      box-shadow: 0 0 0 1px rgba(var(--shade), 0.3);
+    }
+
+    &[aria-pressed="true"]::before {
+      box-shadow:
+        0 0 0 2px #fff,
+        0 0 0 3.5px $ink;
+    }
+  }
+}
+
+.message {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  font-size: 14px;
+  color: $ink-soft;
+  pointer-events: none;
+}
+
+.inspectors {
+  position: absolute;
+  z-index: 3;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+}
+
+.inspector {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 5px 14px 5px 5px;
+  box-sizing: border-box;
+  border-radius: 21px;
+  background: $ink;
+  color: #f6f2ea;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  cursor: default;
+
+  .ppi {
+    color: #b8b0a2;
+  }
+
+  button:focus-visible {
+    outline-color: #fff;
+    outline-offset: -2px;
+  }
+}
+
+.sizes,
+.mats {
+  display: flex;
+  align-items: center;
+
+  button {
+    height: 32px;
+    padding: 0 11px;
+    border-radius: 16px;
+    white-space: nowrap;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    &[aria-pressed="true"] {
+      background: #f6f2ea;
+      color: $ink;
+      font-weight: 600;
+    }
+  }
+}
+
+.board .frameInspector {
+  padding-left: 14px;
+}
+
+.frameSize {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+
+  input {
+    width: 40px;
+    height: 26px;
+    box-sizing: border-box;
+    border: 0;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.13);
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    text-align: center;
+
+    &:focus {
+      outline: 2px solid #f6f2ea;
+    }
+  }
+}
+
+.mats {
+  button {
+    padding: 0 9px;
+  }
+}
+
+.matLabel {
+  margin-right: 5px;
+  color: #b8b0a2;
+}
+
+.printedToggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0;
+}
+
+.checkbox {
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border: 1.5px solid #b8b0a2;
+  border-radius: 4px;
+  box-sizing: border-box;
+}
+
+.printedToggle[aria-pressed="true"] .checkbox {
+  border-color: #f6f2ea;
+  background: #f6f2ea;
+  color: $ink;
+}
+
+// the size bar and the corner controls no longer fit side by side
+@media (max-width: 1640px) {
+  .inspectors {
+    bottom: 58px;
+  }
+}
+
+@media (max-width: 760px) {
+  .counts,
+  .status,
+  .legend {
+    display: none;
+  }
+
+  .inspector {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2px 14px;
+    padding: 6px;
+  }
+
+  .sizes {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .print,
+  .frame {
+    transition: none;
+  }
+
+  .handle {
+    animation: none;
+  }
+}
