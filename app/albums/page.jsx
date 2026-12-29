@@ -7,6 +7,10 @@ import { getAlbumsWithPreviews } from "../../util/db/albums";
 import { pileLayoutFor, printBox } from "../../constants/pileLayouts";
 import { thumbnailUrl } from "../../constants/images";
 
+// Rendered per visit. Prerendering bakes in whatever the build saw, including a
+// failed query, and hides album and rating changes until the next deploy.
+export const dynamic = "force-dynamic";
+
 export const metadata = {
   title: "Albums — stlr.cx",
 };

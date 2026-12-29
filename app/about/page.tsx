@@ -6,6 +6,10 @@ import NavigationSidebar from "../../components/NavigationSidebar";
 import { imageUrl } from "../../constants/images";
 import { getTierCounts } from "../../util/db/counts";
 
+// Rendered per visit. Prerendering bakes in whatever the build saw, including a
+// failed query, and hides album and rating changes until the next deploy.
+export const dynamic = "force-dynamic";
+
 const AboutPage = async () => {
   // was fetching its own /api/about route over HTTP from a server component
   let tier0Count = 0;
